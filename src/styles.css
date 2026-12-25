@@ -30,3 +30,5 @@ th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}th{col
 .num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--navy);color:var(--onnavy);font-weight:700;margin-right:10px;flex:none}
 .step{display:flex;margin:10px 0}
 .or{text-align:center;color:var(--mut);margin:12px 0;font-size:13px}
+
+.hd{display:flex;align-items:center;gap:14px}.hd img{width:96px;height:auto;flex:none}.hd h1{margin:2px 0}@media(max-width:420px){.hd img{width:72px}}

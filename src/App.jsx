@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
 
 const BANDS = ['Under R75','R75 to R100','R101 to R150','R151 to R250','Over R250','Not sure yet']
-const SPLITS = { a:[310,145,145,150], b:[350,125,125,150] }
+const SPLITS = { b:[350,125,125,150], a:[310,145,145,150] }
+const TIERS = { 750:'Standard R750', 1050:'Premium R1,050' }
 const R = n => 'R' + n.toLocaleString('en-ZA',{maximumFractionDigits:2})
 const TABS = ['Home','Waitlist','Calculator','Ledger','Privacy']
 
@@ -16,7 +17,7 @@ export default function App(){
     return ()=>sub.subscription.unsubscribe()
   },[])
   return <div className="w">
-    <header><div className="brand">MITM · Mine in the Mind</div><h1>Legacy Guard 0.01</h1><div className="tag">Structure Beats Motivation. Always.</div></header>
+    <header className="hd"><img src="/logo.png" alt="Mine in the Mind logo: a brain with an oil-pump derrick" width="120" height="80"/><div><div className="brand">MITM · Mine in the Mind</div><h1>Legacy Guard 0.01</h1><div className="tag">Where the path starts to be clear.</div></div></header>
     <nav>{TABS.map(t=><button key={t} className={t===tab?'on':''} onClick={()=>{setTab(t);scrollTo(0,0)}}>{t}</button>)}</nav>
     {tab==='Home'&&<Home go={setTab}/>}
     {tab==='Waitlist'&&<Waitlist session={session}/>}
@@ -28,16 +29,22 @@ export default function App(){
 }
 
 function Home({go}){return <>
-  <div className="band"><b>Phase 1: recording only.</b> December 2026 to February 2027. No money moves through this app. Live collection (Phase 2) opens from March 2027, only after the gate below is passed.</div>
+  <div className="band"><b>Phase 1 is simulation only.</b> No live banking, crypto, insurance or payout connections. Phase 2 is decided on evidence after the 90-day path, and only if the gate below is passed.</div>
   <div className="card"><h2>A family continuity group, run by its members</h2>
-    <p>A small group of 5 to 10 family members sets money aside in a fixed, visible way. Each monthly contribution is split three ways: funeral cover, a Bitcoin and gold saving leg, and operating. Everyone sees the same numbers.</p>
+    <p>A small group of 5 to 10 family members sets money aside in a fixed, visible way. Each month is split into envelopes: funeral cover, a Bitcoin leg, a gold leg and operations. Everyone sees the same numbers.</p>
     <p><b>Not insurance. No promised returns.</b></p></div>
   <div className="card"><h2>How a month works</h2>
-    <div className="step"><span className="num">1</span><div><b>Collect.</b> Each member contributes R75 to R250 a month.</div></div>
-    <div className="step"><span className="num">2</span><div><b>Allocate.</b> The pool is split: funeral, Bitcoin DCA, gold DCA, operating.</div></div>
-    <div className="step"><span className="num">3</span><div><b>Distribute.</b> Bitcoin and gold are shared by contribution, from month 43.</div></div></div>
+    <div className="step"><span className="num">1</span><div><b>Collect.</b> Standard tier R750 a month, Premium R1,050.</div></div>
+    <div className="step"><span className="num">2</span><div><b>Allocate.</b> R350 funeral, R125 Bitcoin, R125 gold, R150 operations.</div></div>
+    <div className="step"><span className="num">3</span><div><b>Distribute.</b> After a 12-month payout lock and a 14-day reinvestment window.</div></div></div>
+  <div className="card"><h2>The 90-day path</h2>
+    <div className="step"><span className="num">1</span><div><b>Days 1 to 30, Validate.</b> Obsession Audit, five-question waitlist, 20 household interviews, log every objection.</div></div>
+    <div className="step"><span className="num">2</span><div><b>Days 31 to 60, Build.</b> Fix admin and KYC flows, turn top objections into features, confirm partner terms in writing, draft the POPIA register.</div></div>
+    <div className="step"><span className="num">3</span><div><b>Days 61 to 90, Prove.</b> Simulate 6 members through one full cycle, produce the reconciliation report, hold the first Guardian Council review, then go or no-go.</div></div></div>
+  <div className="card"><h2>Guardian Council</h2><p>Five seats. Structural changes need 4 of 5. Operational changes need 3 of 5. Every approved change waits 48 hours before it takes effect, and circuit breakers can pause the system.</p>
+    <p className="mut">Member money would sit in the FNB General Trust Account, legally separate from MITM operating funds. TARE: every rand belongs to an envelope and is reconciled.</p></div>
   <div className="card"><h2>Gate to Phase 2</h2><ul>
-    <li>5+ active members recorded for 3 months</li><li>Rixaka written confirmation</li><li>Legal opinion</li><li>FNB accounts reconciled</li><li>No open security findings</li></ul>
+    <li>5+ active members recorded for 3 months</li><li>Partner (Rixaka) written confirmation</li><li>FAIS and FSCA position confirmed before any live insurance facilitation</li><li>Legal opinion</li><li>FNB accounts reconciled</li><li>No open security findings</li></ul>
     <div className="row"><button className="p" onClick={()=>go('Waitlist')}>Join the waitlist</button><button className="s" onClick={()=>go('Calculator')}>Try the calculator</button></div></div>
 </>}
 
@@ -81,15 +88,15 @@ function Waitlist({session}){
 }
 
 function Calc(){
-  const [c,setC]=useState(75),[n,setN]=useState(10),[mo,setMo]=useState(42),[sp,setSp]=useState('a'),s=SPLITS[sp]
+  const [c,setC]=useState(75),[n,setN]=useState(10),[mo,setMo]=useState(42),[sp,setSp]=useState('b'),s=SPLITS[sp]
   const legs=['Funeral','Bitcoin DCA','Gold DCA','Operating']
   return <><div className="card"><h2>Asset calculator</h2>
     <div className="band">Illustration at cost only. This is what goes in, not what it becomes. Real value depends on the prices paid for Bitcoin and gold. No returns are promised or implied.</div>
     <label>Monthly contribution per member (R)</label><input type="number" min="1" max="1000" value={c} onChange={e=>setC(Math.max(0,+e.target.value||0))}/>
     <label>Members in the group</label><input type="number" min="1" max="10" value={n} onChange={e=>setN(Math.min(10,Math.max(1,+e.target.value||1)))}/>
     <label>Months</label><select value={mo} onChange={e=>setMo(+e.target.value)}><option value="42">42 (DCA cycle)</option><option value="43">43 (first payout month)</option></select>
-    <label>Split of each R750 unit</label><select value={sp} onChange={e=>setSp(e.target.value)}><option value="a">R310 funeral / R145 Bitcoin / R145 gold / R150 operating</option><option value="b">R350 funeral / R125 Bitcoin / R125 gold / R150 operating (Master Prompt 00.01)</option></select>
-    <p className="mut">The split is not final. The funeral leg depends on the Rixaka package and written confirmation.</p></div>
+    <label>Split of each R750 unit</label><select value={sp} onChange={e=>setSp(e.target.value)}><option value="b">R350 funeral / R125 Bitcoin / R125 gold / R150 operating (Master Prompt 00.01)</option><option value="a">R310 funeral / R145 Bitcoin / R145 gold / R150 operating (alternative)</option></select>
+    <p className="mut">Standard tier is R750 a month per unit. Premium tier is R1,050 a month. The funeral leg depends on the partner package and written confirmation (TO VERIFY).</p></div>
   <div className="card"><div className="mut">Per member, Bitcoin plus gold, at cost</div><div className="big">{R(c*(s[1]+s[2])/750*mo)}</div>
     <div className="sc"><table><thead><tr><th>Leg</th><th className="n">Per member</th><th className="n">Whole group</th></tr></thead><tbody>
       {legs.map((l,i)=>{const pm=c*s[i]/750*mo;return <tr key={l}><td>{l}</td><td className="n">{R(pm)}</td><td className="n">{R(pm*n)}</td></tr>})}
@@ -109,7 +116,7 @@ function Ledger({session}){
   const del=async id=>{await supabase.from('lg_ledger').delete().eq('id',id);load()}
   const tot=rows.reduce((a,r)=>a+Number(r.amount),0)
   return <div className="card"><SignedBar session={session}/><h2 style={{marginTop:12}}>Phase 1 ledger</h2>
-    <p className="mut">Recording only. Entries note a contribution agreed or paid outside this app. The app never holds or moves money.</p>
+    <p className="mut">Simulation record only. Entries note a contribution agreed or paid outside this app. The app never holds or moves money.</p>
     {!admin?<div className="band">Only group admins can view or add ledger entries.</div>:<>
     <form onSubmit={add}><label>Member (initials or code)</label><input type="text" maxLength={30} value={f.member} onChange={e=>setF({...f,member:e.target.value})}/>
       <label>Month</label><input type="text" maxLength={7} placeholder="2026-12" value={f.month} onChange={e=>setF({...f,month:e.target.value})}/>
@@ -131,5 +138,5 @@ function Privacy({session}){
     <p className={m.c} role="status">{m.t}</p>
     {!session?<p className="mut">Sign in on the Waitlist tab to manage your data.</p>:!ask?<div className="row"><button className="d" onClick={()=>setAsk(true)}>Delete my data</button></div>
       :<div className="row"><span>Delete your answers for good?</span><button className="d" onClick={del}>Yes, delete</button><button className="s" onClick={()=>setAsk(false)}>Cancel</button></div>}</div>
-  <div className="card"><h2>Security, honestly</h2><p className="mut">Sign-in is by Google or email link, and data is protected by row-level security. This 0.01 version does not yet have TOTP 2FA or the hash-chained audit log. Those must pass the gate before any live money.</p></div></>
+  <div className="card"><h2>Security, honestly</h2><p className="mut">Sign-in is by Google or email link, and data is protected by row-level security. This 0.01 version does not yet have MFA for admins, out-of-band checks for banking changes, or the hash-chained audit log. Those must be in place before any live money.</p></div></>
 }
