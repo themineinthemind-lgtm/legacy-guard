@@ -1,0 +1,3 @@
+-- Applied live: lg_is_admin() requires aal2 (MFA); lg_audit_log append-only;
+-- chain triggers for waitlist, member status and admin changes; lg_bank_changes
+-- table with lg_decide_bank_change() requiring a different admin and an out-of-band note.

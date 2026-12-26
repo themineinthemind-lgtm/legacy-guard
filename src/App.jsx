@@ -5,13 +5,15 @@ const BANDS = ['Under R75','R75 to R100','R101 to R150','R151 to R250','Over R25
 const SPLITS = { b:[350,125,125,150], a:[310,145,145,150] }
 const TIERS = { 750:'Standard R750', 1050:'Premium R1,050' }
 const R = n => 'R' + n.toLocaleString('en-ZA',{maximumFractionDigits:2})
-const TABS = ['Home','Waitlist','Calculator','Ledger','Members','Reports','Settings','Privacy']
-const ADMIN_ONLY = ['Members','Reports']
+const TABS = ['Home','Waitlist','Calculator','Ledger','Members','Reports','Banking','Settings','Privacy']
+const ADMIN_ONLY = ['Members','Reports','Banking']
 const SIGNED_ONLY = ['Settings']
 function useAdmin(session){
-  const [a,setA]=useState(false)
-  useEffect(()=>{setA(false);if(!session||!supabase)return;supabase.from('lg_admins').select('user_id').eq('user_id',session.user.id).maybeSingle().then(({data})=>setA(!!data))},[session])
-  return a
+  const [st,setSt]=useState({admin:false,aal2:false})
+  useEffect(()=>{setSt({admin:false,aal2:false});if(!session||!supabase)return
+    Promise.all([supabase.from('lg_admins').select('user_id').eq('user_id',session.user.id).maybeSingle(),supabase.auth.mfa.getAuthenticatorAssuranceLevel()])
+      .then(([a,l])=>setSt({admin:!!a.data,aal2:l.data?.currentLevel==='aal2'}))},[session])
+  return st
 }
 
 export default function App(){
@@ -21,7 +23,7 @@ export default function App(){
   const nextTheme={system:'light',light:'dark',dark:'system'}
   const goto=t=>{setTab(t);try{history.replaceState(null,'',t==='Privacy'?'/privacy':'/')}catch(e){}scrollTo(0,0)}
   const [session,setSession] = useState(null)
-  const admin = useAdmin(session)
+  const {admin,aal2} = useAdmin(session)
   useEffect(()=>{
     if(!supabase) return
     supabase.auth.getSession().then(({data})=>setSession(data.session))
@@ -34,9 +36,10 @@ export default function App(){
     {tab==='Home'&&<Home go={goto}/>}
     {tab==='Waitlist'&&<Waitlist session={session} go={goto}/>}
     {tab==='Calculator'&&<Calc/>}
-    {tab==='Ledger'&&<Ledger session={session}/>}
-    {tab==='Members'&&admin&&<Members/>}
-    {tab==='Reports'&&admin&&<Reports/>}
+    {tab==='Ledger'&&(admin&&!aal2?<MfaGate/>:<Ledger session={session} isAdmin={admin&&aal2}/>)}
+    {tab==='Members'&&admin&&(aal2?<Members/>:<MfaGate/>)}
+    {tab==='Reports'&&admin&&(aal2?<Reports/>:<MfaGate/>)}
+    {tab==='Banking'&&admin&&(aal2?<Banking session={session}/>:<MfaGate/>)}
     {tab==='Settings'&&session&&<Settings session={session} go={goto}/>}
     {tab==='Privacy'&&<Privacy session={session}/>}
     <footer className="mut" style={{marginTop:24}}>Legacy Guard is a community-governed continuity platform. Not insurance. No promised returns. Currently in testing, no money is taken. <a href="/privacy" onClick={e=>{e.preventDefault();goto('Privacy')}}>Privacy policy</a></footer>
@@ -120,10 +123,10 @@ function Calc(){
     <p className="mut">Each member's contribution is split by the same percentages. Bitcoin and gold are shared in proportion to contribution.</p></div></>
 }
 
-function Ledger({session}){
+function Ledger({session,isAdmin}){
   const [rows,setRows]=useState([]),[codes,setCodes]=useState([]),[admin,setAdmin]=useState(false),[f,setF]=useState({member:'',month:'',amount:''}),[m,setM]=useState('')
   const load=()=>supabase.from('lg_ledger').select('*').order('month',{ascending:false}).limit(200).then(({data})=>setRows(data||[]))
-  useEffect(()=>{if(!session)return;supabase.from('lg_admins').select('user_id').eq('user_id',session.user.id).maybeSingle().then(({data})=>{setAdmin(!!data);if(data){load();supabase.from('lg_members').select('code,full_name').eq('status','active').order('code').then(({data:d})=>setCodes(d||[]))}})},[session])
+  useEffect(()=>{setAdmin(!!isAdmin);if(!session||!isAdmin)return;load();supabase.from('lg_members').select('code,full_name').eq('status','active').order('code').then(({data:d})=>setCodes(d||[]))},[session,isAdmin])
   if(!session) return <SignIn/>
   const add=async e=>{e.preventDefault()
     if(!f.member.trim()||!/^\d{4}-\d{2}$/.test(f.month)||f.amount==='') return setM('Enter member, month as YYYY-MM, and an amount.')
@@ -155,7 +158,7 @@ function Privacy({session}){
     <h3>Who can see your data</h3><p>You can see your own answers. Group admins can see waitlist answers and ledger records as the pilot requires. Guardian Council members see data only as their role requires. We do not sell your data.</p>
     <h3>Information Officer</h3><p>Name: [to be confirmed]. Registration number: [to be confirmed].</p>
     <h3>Contact</h3><p>themineinthemind@gmail.com, WhatsApp +27 65 608 6652.</p></div>
-  <div className="card"><h2>Security, honestly</h2><p className="mut">Sign-in is by Google or email link, and data is protected by row-level security. This version does not yet have MFA for admins, out-of-band checks for banking changes, or a hash-chained audit log for all actions. Those must be in place before any live money.</p>
+  <div className="card"><h2>Security, honestly</h2><p className="mut">Sign-in is by Google or email link, and data is protected by row-level security. Admin tools need an authenticator-app code (MFA). Member, ledger, waitlist, admin and banking-change actions are recorded in an append-only SHA-256 hash chain. Banking changes need a second admin and an out-of-band check, although no live banking exists yet. Penetration testing and an incident response plan are still to do before any live money.</p>
     {session&&<p className="mut">Manage or delete your data in Settings.</p>}</div></>
 }
 
@@ -223,3 +226,47 @@ function Members(){
     <p className="mut">{rows.length} of 10 seats used.</p></div>
 }
 
+
+function MfaGate(){
+  const [step,setStep]=useState('load'),[fid,setFid]=useState(null),[qr,setQr]=useState(''),[secret,setSecret]=useState(''),[code,setCode]=useState(''),[m,setM]=useState('')
+  useEffect(()=>{(async()=>{
+    const {data}=await supabase.auth.mfa.listFactors()
+    const v=(data?.totp||[]).find(x=>x.status==='verified')
+    if(v){setFid(v.id);setStep('verify');return}
+    for(const u of (data?.all||[]).filter(x=>x.status==='unverified')) await supabase.auth.mfa.unenroll({factorId:u.id})
+    const e=await supabase.auth.mfa.enroll({factorType:'totp',friendlyName:'Legacy Guard '+Date.now()})
+    if(e.error){setM('Could not start MFA setup. Check that MFA is enabled in Supabase (Authentication > Multi-Factor).');setStep('err');return}
+    setFid(e.data.id);setQr(e.data.totp.qr_code);setSecret(e.data.totp.secret);setStep('enrol')})()},[])
+  const go=async e=>{e.preventDefault();setM('')
+    const ch=await supabase.auth.mfa.challenge({factorId:fid});if(ch.error)return setM('Could not start the check. Try again.')
+    const v=await supabase.auth.mfa.verify({factorId:fid,challengeId:ch.data.id,code:code.trim()})
+    if(v.error)return setM('That code is not right. Wait for the next code and try again.');setM('Verified.')}
+  return <div className="card"><h2>Admin security check</h2>
+    <p className="mut">Admin tools need a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy or similar).</p>
+    {step==='load'&&<p className="mut">Loading...</p>}
+    {step==='enrol'&&<><p><b>First time:</b> scan this QR code with your authenticator app, then enter the 6-digit code it shows.</p>
+      <img src={qr} alt="QR code for your authenticator app" width="180" height="180" style={{background:'#fff',padding:8,borderRadius:8}}/>
+      <p className="mut">Can't scan? Enter this key in the app: <code style={{wordBreak:'break-all'}}>{secret}</code></p></>}
+    {(step==='enrol'||step==='verify')&&<form onSubmit={go}><label>6-digit code</label><input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/>
+      <div className="row"><button className="p" type="submit" disabled={code.length!==6}>Verify</button></div></form>}
+    <p className={m==='Verified.'?'ok':'err'} role="status">{m}</p></div>
+}
+
+function Banking({session}){
+  const [rows,setRows]=useState([]),[d,setD]=useState(''),[m,setM]=useState(''),[via,setVia]=useState({})
+  const load=()=>supabase.from('lg_bank_changes').select('*').order('id',{ascending:false}).limit(50).then(({data})=>setRows(data||[]))
+  useEffect(()=>{load()},[])
+  const add=async e=>{e.preventDefault();if(d.trim().length<5)return setM('Describe the change (at least 5 characters).')
+    if(/\d{6,}/.test(d))return setM('Do not type account numbers here. Describe the change only.')
+    const {error}=await supabase.from('lg_bank_changes').insert({description:d.trim()});if(error)return setM('Could not record the request.');setD('');setM('');load()}
+  const decide=async(id,ok)=>{const {error}=await supabase.rpc('lg_decide_bank_change',{p_id:id,p_approve:ok,p_verified_via:via[id]||''});if(error)setM(error.message.includes('different admin')?'A different admin must approve this.':error.message.includes('out-of-band')?'Say how you verified it out-of-band.':'Could not record the decision.');else setM('');load()}
+  return <div className="card"><h2>Banking change control (admin only)</h2>
+    <div className="band">No live banking exists yet. This records a request and needs a second admin to approve it after checking it out-of-band, for example a phone call to a number already on file, or in person. Never use contact details from the request itself. Never type account numbers here.</div>
+    <form onSubmit={add}><label>Describe the change</label><textarea maxLength={300} value={d} onChange={e=>setD(e.target.value)} placeholder="e.g. Change payout bank for MITM-0001 trust account"/>
+      <div className="row"><button className="p" type="submit">Request change</button></div></form><p className="err">{m}</p>
+    {rows.map(r=><div key={r.id} className="card" style={{margin:'10px 0'}}><b>#{r.id} · {r.status}</b><div>{r.description}</div>
+      <div className="mut">Requested {new Date(r.requested_at).toISOString().slice(0,16).replace('T',' ')} UTC{r.verified_via?` · verified via: ${r.verified_via}`:''}</div>
+      {r.status==='pending'&&<>{r.requested_by!==session.user.id&&<input type="text" style={{marginTop:8}} placeholder="How verified out-of-band (who, how, when)" value={via[r.id]||''} onChange={e=>setVia({...via,[r.id]:e.target.value})}/>}
+        <div className="row">{r.requested_by!==session.user.id?<button className="p" onClick={()=>decide(r.id,true)}>Approve</button>:<span className="mut">Waiting for a different admin.</span>}<button className="s" onClick={()=>decide(r.id,false)}>Reject</button></div></>}</div>)}
+    {!rows.length&&<p className="mut">No requests yet.</p>}</div>
+}
