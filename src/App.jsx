@@ -5,11 +5,17 @@ const BANDS = ['Under R75','R75 to R100','R101 to R150','R151 to R250','Over R25
 const SPLITS = { b:[350,125,125,150], a:[310,145,145,150] }
 const TIERS = { 750:'Standard R750', 1050:'Premium R1,050' }
 const R = n => 'R' + n.toLocaleString('en-ZA',{maximumFractionDigits:2})
-const TABS = ['Home','Waitlist','Calculator','Ledger','Privacy']
+const TABS = ['Home','Waitlist','Calculator','Ledger','Members','Privacy']
+function useAdmin(session){
+  const [a,setA]=useState(false)
+  useEffect(()=>{setA(false);if(!session||!supabase)return;supabase.from('lg_admins').select('user_id').eq('user_id',session.user.id).maybeSingle().then(({data})=>setA(!!data))},[session])
+  return a
+}
 
 export default function App(){
   const [tab,setTab] = useState('Home')
   const [session,setSession] = useState(null)
+  const admin = useAdmin(session)
   useEffect(()=>{
     if(!supabase) return
     supabase.auth.getSession().then(({data})=>setSession(data.session))
@@ -18,11 +24,12 @@ export default function App(){
   },[])
   return <div className="w">
     <header className="hd"><img src="/logo.png" alt="Mine in the Mind logo: a brain with an oil-pump derrick" width="120" height="80"/><div><div className="brand">MITM · Mine in the Mind</div><h1>Legacy Guard 0.01</h1><div className="tag">Where the path starts to be clear.</div></div></header>
-    <nav>{TABS.map(t=><button key={t} className={t===tab?'on':''} onClick={()=>{setTab(t);scrollTo(0,0)}}>{t}</button>)}</nav>
+    <nav>{TABS.filter(t=>t!=='Members'||admin).map(t=><button key={t} className={t===tab?'on':''} onClick={()=>{setTab(t);scrollTo(0,0)}}>{t}</button>)}</nav>
     {tab==='Home'&&<Home go={setTab}/>}
     {tab==='Waitlist'&&<Waitlist session={session}/>}
     {tab==='Calculator'&&<Calc/>}
     {tab==='Ledger'&&<Ledger session={session}/>}
+    {tab==='Members'&&admin&&<Members/>}
     {tab==='Privacy'&&<Privacy session={session}/>}
     <p className="mut" style={{marginTop:24}}>Legacy Guard is a community-governed continuity platform. Not insurance. No promised returns.</p>
   </div>
@@ -105,9 +112,9 @@ function Calc(){
 }
 
 function Ledger({session}){
-  const [rows,setRows]=useState([]),[admin,setAdmin]=useState(false),[f,setF]=useState({member:'',month:'',amount:''}),[m,setM]=useState('')
+  const [rows,setRows]=useState([]),[codes,setCodes]=useState([]),[admin,setAdmin]=useState(false),[f,setF]=useState({member:'',month:'',amount:''}),[m,setM]=useState('')
   const load=()=>supabase.from('lg_ledger').select('*').order('month',{ascending:false}).limit(200).then(({data})=>setRows(data||[]))
-  useEffect(()=>{if(!session)return;supabase.from('lg_admins').select('user_id').eq('user_id',session.user.id).maybeSingle().then(({data})=>{setAdmin(!!data);if(data)load()})},[session])
+  useEffect(()=>{if(!session)return;supabase.from('lg_admins').select('user_id').eq('user_id',session.user.id).maybeSingle().then(({data})=>{setAdmin(!!data);if(data){load();supabase.from('lg_members').select('code,full_name').eq('status','active').order('code').then(({data:d})=>setCodes(d||[]))}})},[session])
   if(!session) return <SignIn/>
   const add=async e=>{e.preventDefault()
     if(!f.member.trim()||!/^\d{4}-\d{2}$/.test(f.month)||f.amount==='') return setM('Enter member, month as YYYY-MM, and an amount.')
@@ -116,9 +123,9 @@ function Ledger({session}){
   const del=async id=>{await supabase.from('lg_ledger').delete().eq('id',id);load()}
   const tot=rows.reduce((a,r)=>a+Number(r.amount),0)
   return <div className="card"><SignedBar session={session}/><h2 style={{marginTop:12}}>Phase 1 ledger</h2>
-    <p className="mut">Simulation record only. Entries note a contribution agreed or paid outside this app. The app never holds or moves money.</p>
+    <p className="mut">Simulation record only. Entries note a contribution agreed or paid outside this app, against a member code. The app never holds or moves money.</p>
     {!admin?<div className="band">Only group admins can view or add ledger entries.</div>:<>
-    <form onSubmit={add}><label>Member (initials or code)</label><input type="text" maxLength={30} value={f.member} onChange={e=>setF({...f,member:e.target.value})}/>
+    <form onSubmit={add}><label>Member code</label><select value={f.member} onChange={e=>setF({...f,member:e.target.value})}><option value="">{codes.length?'Choose a member':'Add members first (Members tab)'}</option>{codes.map(c=><option key={c.code} value={c.code}>{c.code} · {c.full_name}</option>)}</select>
       <label>Month</label><input type="text" maxLength={7} placeholder="2026-12" value={f.month} onChange={e=>setF({...f,month:e.target.value})}/>
       <label>Amount (R)</label><input type="number" min="0" max="1000" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})}/>
       <div className="row"><button className="p" type="submit">Record entry</button></div><p className="err">{m}</p></form>
@@ -139,4 +146,22 @@ function Privacy({session}){
     {!session?<p className="mut">Sign in on the Waitlist tab to manage your data.</p>:!ask?<div className="row"><button className="d" onClick={()=>setAsk(true)}>Delete my data</button></div>
       :<div className="row"><span>Delete your answers for good?</span><button className="d" onClick={del}>Yes, delete</button><button className="s" onClick={()=>setAsk(false)}>Cancel</button></div>}</div>
   <div className="card"><h2>Security, honestly</h2><p className="mut">Sign-in is by Google or email link, and data is protected by row-level security. This 0.01 version does not yet have MFA for admins, out-of-band checks for banking changes, or the hash-chained audit log. Those must be in place before any live money.</p></div></>
+}
+
+function Members(){
+  const [rows,setRows]=useState([]),[name,setName]=useState(''),[note,setNote]=useState(''),[m,setM]=useState('')
+  const load=()=>supabase.from('lg_members').select('*').order('code').then(({data})=>setRows(data||[]))
+  useEffect(()=>{load()},[])
+  const add=async e=>{e.preventDefault();if(!name.trim())return setM('Enter the member\'s full name.')
+    const {error}=await supabase.from('lg_members').insert({full_name:name.trim(),note:note.trim()||null})
+    if(error)return setM('Could not add the member.');setName('');setNote('');setM('');load()}
+  const setStatus=async(code,status)=>{await supabase.from('lg_members').update({status}).eq('code',code);load()}
+  return <div className="card"><h2>Members (admin only)</h2>
+    <p className="mut">Codes are for the ledger only. Members never see this list. Each new member gets the next code in group MITM-0001.</p>
+    <form onSubmit={add}><label>Full name</label><input type="text" maxLength={80} value={name} onChange={e=>setName(e.target.value)}/>
+      <label>Note (optional)</label><input type="text" maxLength={120} value={note} onChange={e=>setNote(e.target.value)} placeholder="Relationship, contact detail"/>
+      <div className="row"><button className="p" type="submit">Add member and assign code</button></div><p className="err">{m}</p></form>
+    <div className="sc"><table><thead><tr><th>Code</th><th>Name</th><th>Status</th></tr></thead><tbody>
+      {rows.map(r=><tr key={r.code}><td><b>{r.code}</b></td><td>{r.full_name}</td><td><select value={r.status} onChange={e=>setStatus(r.code,e.target.value)}><option>active</option><option>paused</option><option>left</option></select></td></tr>)}</tbody></table></div>
+    <p className="mut">{rows.length} of 10 seats used.</p></div>
 }
