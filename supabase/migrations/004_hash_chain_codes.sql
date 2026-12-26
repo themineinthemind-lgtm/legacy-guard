@@ -1,0 +1,3 @@
+-- Member codes carry the first 8 hex characters of their SHA-256 audit-chain entry.
+-- Every member/ledger action is appended to lg_audit_log as sha256(prev|user|action|ts).
+-- Applied to the live project: lg_chain_append, lg_next_member_code, lg_ledger_chain, lg_verify_chain.

@@ -184,8 +184,9 @@ function csv(name,rows){if(!rows.length)return;const k=Object.keys(rows[0]);cons
   const t=[k.join(','),...rows.map(r=>k.map(x=>q(r[x])).join(','))].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download=name;a.click()}
 
 function Reports(){
-  const [mem,setMem]=useState([]),[led,setLed]=useState([]),[wl,setWl]=useState([]),[err,setErr]=useState('')
-  useEffect(()=>{Promise.all([supabase.from('lg_members').select('*').order('code'),supabase.from('lg_ledger').select('*').order('month'),supabase.from('lg_waitlist').select('group_size,band,created_at')]).then(([a,b,c])=>{if(a.error||b.error||c.error)setErr('Some data could not be loaded.');setMem(a.data||[]);setLed(b.data||[]);setWl(c.data||[])})},[])
+  const [mem,setMem]=useState([]),[led,setLed]=useState([]),[wl,setWl]=useState([]),[err,setErr]=useState(''),[chain,setChain]=useState([]),[ver,setVer]=useState(null)
+  useEffect(()=>{Promise.all([supabase.from('lg_members').select('*').order('code'),supabase.from('lg_ledger').select('*').order('month'),supabase.from('lg_waitlist').select('group_size,band,created_at'),supabase.from('lg_audit_log').select('id,created_at,action,hash').order('id',{ascending:false}).limit(8)]).then(([a,b,c,d])=>{setChain(d.data||[]);if(a.error||b.error||c.error)setErr('Some data could not be loaded.');setMem(a.data||[]);setLed(b.data||[]);setWl(c.data||[])})},[])
+  const verify=async()=>{setVer({t:'Checking...',c:'mut'});const {data,error}=await supabase.rpc('lg_verify_chain');const r=data&&data[0];setVer(error||!r?{t:'Could not verify.',c:'err'}:r.ok?{t:`Chain intact. ${r.checked} entries checked.`,c:'ok'}:{t:`Chain BROKEN at entry ${r.first_bad}.`,c:'err'})}
   const total=led.reduce((x,r)=>x+Number(r.amount),0)
   const byMember=mem.map(m=>{const e=led.filter(l=>l.member===m.code);return{code:m.code,name:m.full_name,status:m.status,entries:e.length,total:e.reduce((x,r)=>x+Number(r.amount),0)}})
   const months=[...new Set(led.map(l=>l.month))].sort().map(mo=>{const e=led.filter(l=>l.month===mo);return{month:mo,entries:e.length,total:e.reduce((x,r)=>x+Number(r.amount),0)}})
@@ -197,6 +198,9 @@ function Reports(){
     <div className="row"><button className="s" onClick={()=>csv('members-report.csv',byMember)}>Export CSV</button></div></div>
   <div className="card"><h2>Per month</h2><div className="sc"><table><thead><tr><th>Month</th><th className="n">Entries</th><th className="n">Total</th><th style={{width:'35%'}}></th></tr></thead><tbody>{months.map(r=><tr key={r.month}><td>{r.month}</td><td className="n">{r.entries}</td><td className="n">{R(r.total)}</td><td><div className="bar" style={{width:(r.total/maxM*100)+'%'}}/></td></tr>)}</tbody></table></div>
     <div className="row"><button className="s" onClick={()=>csv('monthly-report.csv',months)}>Export CSV</button></div></div>
+  <div className="card"><h2>Audit chain (SHA-256)</h2><p className="mut">Every member and ledger action is chained: each entry's hash covers the one before it, so changing any entry breaks every entry after it. A member code ends with the first 8 characters of its own chain hash.</p>
+    <div className="row"><button className="p" onClick={verify}>Verify chain</button></div>{ver&&<p className={ver.c} role="status">{ver.t}</p>}
+    <div className="sc"><table><thead><tr><th>#</th><th>Time (UTC)</th><th>Action</th><th>Hash</th></tr></thead><tbody>{chain.map(c=><tr key={c.id}><td>{c.id}</td><td>{new Date(c.created_at).toISOString().replace('T',' ').slice(0,19)}</td><td>{c.action}</td><td style={{fontFamily:'monospace'}}>{c.hash.slice(0,12)}…</td></tr>)}</tbody></table></div></div>
   <div className="card"><h2>Envelopes (illustration)</h2><div className="sc"><table><tbody>{env.map(e=><tr key={e.n}><td>{e.n}</td><td className="n">{R(e.v)}</td></tr>)}</tbody></table></div></div>
   <div className="card"><h2>Waitlist: contribution bands</h2><div className="sc"><table><tbody>{bands.map(b=><tr key={b.band}><td>{b.band}</td><td className="n">{b.count}</td><td style={{width:'40%'}}><div className="bar" style={{width:(b.count/maxB*100)+'%'}}/></td></tr>)}</tbody></table></div>
     <div className="row"><button className="s" onClick={()=>csv('waitlist-bands.csv',bands)}>Export CSV</button></div></div></>
@@ -210,7 +214,7 @@ function Members(){
     if(error)return setM('Could not add the member.');setName('');setNote('');setM('');load()}
   const setStatus=async(code,status)=>{await supabase.from('lg_members').update({status}).eq('code',code);load()}
   return <div className="card"><h2>Members (admin only)</h2>
-    <p className="mut">Codes are for the ledger only. Members never see this list. Each new member gets the next code in group MITM-0001.</p>
+    <p className="mut">Codes are for the ledger only. Members never see this list. Each new member gets the next code in group MITM-0001, ending in 8 characters of its SHA-256 chain hash, for example MITM-0001-M02-B97A163E.</p>
     <form onSubmit={add}><label>Full name</label><input type="text" maxLength={80} value={name} onChange={e=>setName(e.target.value)}/>
       <label>Note (optional)</label><input type="text" maxLength={120} value={note} onChange={e=>setNote(e.target.value)} placeholder="Relationship, contact detail"/>
       <div className="row"><button className="p" type="submit">Add member and assign code</button></div><p className="err">{m}</p></form>
