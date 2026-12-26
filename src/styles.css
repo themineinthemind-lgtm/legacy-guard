@@ -42,3 +42,5 @@ th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}th{col
 .bar{height:10px;border-radius:5px;background:var(--goldbg);min-width:2px}
 footer a,.lnk{color:var(--gold);text-decoration:underline;cursor:pointer;background:none;border:0;font:inherit;padding:0}
 h3{font:700 17px "Playfair Display",Georgia,serif;margin:16px 0 4px}
+.hd>div{padding-right:64px;min-width:0}.hd h1{font-size:26px}
+@media(max-width:420px){.hd h1{font-size:22px}.tg{top:14px}}
