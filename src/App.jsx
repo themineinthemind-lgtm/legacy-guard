@@ -5,7 +5,9 @@ const BANDS = ['Under R75','R75 to R100','R101 to R150','R151 to R250','Over R25
 const SPLITS = { b:[350,125,125,150], a:[310,145,145,150] }
 const TIERS = { 750:'Standard R750', 1050:'Premium R1,050' }
 const R = n => 'R' + n.toLocaleString('en-ZA',{maximumFractionDigits:2})
-const TABS = ['Home','Waitlist','Calculator','Ledger','Members','Privacy']
+const TABS = ['Home','Waitlist','Calculator','Ledger','Members','Reports','Settings','Privacy']
+const ADMIN_ONLY = ['Members','Reports']
+const SIGNED_ONLY = ['Settings']
 function useAdmin(session){
   const [a,setA]=useState(false)
   useEffect(()=>{setA(false);if(!session||!supabase)return;supabase.from('lg_admins').select('user_id').eq('user_id',session.user.id).maybeSingle().then(({data})=>setA(!!data))},[session])
@@ -13,7 +15,11 @@ function useAdmin(session){
 }
 
 export default function App(){
-  const [tab,setTab] = useState('Home')
+  const [tab,setTab] = useState(()=>location.pathname.replace(/\/$/,'')==='/privacy'?'Privacy':'Home')
+  const [theme,setTheme] = useState(()=>{try{return localStorage.getItem('lg-theme')||'system'}catch(e){return 'system'}})
+  useEffect(()=>{const r=document.documentElement;if(theme==='system')r.removeAttribute('data-theme');else r.setAttribute('data-theme',theme);try{localStorage.setItem('lg-theme',theme)}catch(e){}},[theme])
+  const nextTheme={system:'light',light:'dark',dark:'system'}
+  const goto=t=>{setTab(t);try{history.replaceState(null,'',t==='Privacy'?'/privacy':'/')}catch(e){}scrollTo(0,0)}
   const [session,setSession] = useState(null)
   const admin = useAdmin(session)
   useEffect(()=>{
@@ -23,15 +29,17 @@ export default function App(){
     return ()=>sub.subscription.unsubscribe()
   },[])
   return <div className="w">
-    <header className="hd"><img src="/logo.png" alt="Mine in the Mind logo: a brain with an oil-pump derrick" width="120" height="80"/><div><div className="brand">MITM · Mine in the Mind</div><h1>Legacy Guard 0.01</h1><div className="tag">Where the path starts to be clear.</div></div></header>
-    <nav>{TABS.filter(t=>t!=='Members'||admin).map(t=><button key={t} className={t===tab?'on':''} onClick={()=>{setTab(t);scrollTo(0,0)}}>{t}</button>)}</nav>
-    {tab==='Home'&&<Home go={setTab}/>}
-    {tab==='Waitlist'&&<Waitlist session={session}/>}
+    <header className="hd"><button className="tg" onClick={()=>setTheme(nextTheme[theme])} aria-label="Change appearance">{theme==='system'?'Auto':theme==='light'?'Light':'Dark'}</button><img src="/logo.png" alt="Mine in the Mind logo: a brain with an oil-pump derrick" width="120" height="80"/><div><div className="brand">MITM · Mine in the Mind</div><h1>Legacy Guard 0.01</h1><div className="tag">Where the path starts to be clear.</div></div></header>
+    <nav>{TABS.filter(t=>(!ADMIN_ONLY.includes(t)||admin)&&(!SIGNED_ONLY.includes(t)||session)).map(t=><button key={t} className={t===tab?'on':''} onClick={()=>goto(t)}>{t}</button>)}</nav>
+    {tab==='Home'&&<Home go={goto}/>}
+    {tab==='Waitlist'&&<Waitlist session={session} go={goto}/>}
     {tab==='Calculator'&&<Calc/>}
     {tab==='Ledger'&&<Ledger session={session}/>}
     {tab==='Members'&&admin&&<Members/>}
+    {tab==='Reports'&&admin&&<Reports/>}
+    {tab==='Settings'&&session&&<Settings session={session} go={goto}/>}
     {tab==='Privacy'&&<Privacy session={session}/>}
-    <p className="mut" style={{marginTop:24}}>Legacy Guard is a community-governed continuity platform. Not insurance. No promised returns.</p>
+    <footer className="mut" style={{marginTop:24}}>Legacy Guard is a community-governed continuity platform. Not insurance. No promised returns. Currently in testing, no money is taken. <a href="/privacy" onClick={e=>{e.preventDefault();goto('Privacy')}}>Privacy policy</a></footer>
   </div>
 }
 
@@ -55,7 +63,7 @@ function Home({go}){return <>
     <div className="row"><button className="p" onClick={()=>go('Waitlist')}>Join the waitlist</button><button className="s" onClick={()=>go('Calculator')}>Try the calculator</button></div></div>
 </>}
 
-function SignIn(){
+function SignIn({go}){
   const [email,setEmail]=useState(''); const [msg,setMsg]=useState('')
   if(!supabase) return <div className="band">Sign-in is not configured yet. Join by WhatsApp: +27 65 608 6652.</div>
   const google=async()=>{const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin}});if(error)setMsg(error.message)}
@@ -65,17 +73,18 @@ function SignIn(){
     <div className="or">or</div>
     <form onSubmit={magic}><input type="email" required placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)}/>
       <div className="row"><button className="p" type="submit">Email me a sign-in link</button></div></form>
-    <div className="mut" role="status" style={{marginTop:8}}>{msg}</div></div>
+    <div className="mut" role="status" style={{marginTop:8}}>{msg}</div>
+    <p className="mut">By signing in or signing up you agree to our <a href="/privacy" onClick={e=>{e.preventDefault();go&&go('Privacy')}}>privacy policy</a>. Not insurance. No promised returns.</p></div>
 }
 
 function SignedBar({session}){return <div className="mut" style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}>
   <span>Signed in as {session.user.email}</span><button className="s" onClick={()=>supabase.auth.signOut()}>Sign out</button></div>}
 
-function Waitlist({session}){
+function Waitlist({session,go}){
   const [f,setF]=useState({group_size:'',worry:'',current_cover:'',band:'',organiser:'',consent:false}); const [m,setM]=useState({t:'',c:''})
   const up=(k,v)=>setF(x=>({...x,[k]:v}))
   useEffect(()=>{if(!session)return;supabase.from('lg_waitlist').select('*').eq('user_id',session.user.id).maybeSingle().then(({data})=>{if(data){setF({group_size:data.group_size||'',worry:data.worry||'',current_cover:data.current_cover||'',band:data.band||'',organiser:data.organiser||'',consent:data.consent});setM({t:'You already joined. Saving again updates your answers.',c:'mut'})}})},[session])
-  if(!session) return <SignIn/>
+  if(!session) return <SignIn go={go}/>
   const submit=async e=>{e.preventDefault()
     if(!f.group_size||!f.band||!f.organiser.trim()) return setM({t:'Please answer questions 1, 4 and 5.',c:'err'})
     if(!f.consent) return setM({t:'Please tick the consent box.',c:'err'})
@@ -87,8 +96,8 @@ function Waitlist({session}){
       <select value={f.group_size} onChange={e=>up('group_size',e.target.value)}><option value="">Choose</option>{[5,6,7,8,9,10].map(n=><option key={n}>{n}</option>)}</select>
       <label>2. What worries you most if a family member dies?</label><textarea maxLength={500} value={f.worry} onChange={e=>up('worry',e.target.value)}/>
       <label>3. What do you use today?</label><input type="text" maxLength={200} value={f.current_cover} onChange={e=>up('current_cover',e.target.value)} placeholder="Funeral policy, burial society, nothing yet"/>
-      <label>4. Monthly contribution, per member (planning guide only)</label>
-      {BANDS.map(b=><label key={b} className="opt"><input type="radio" name="band" checked={f.band===b} onChange={()=>up('band',b)}/><span>{b}</span></label>)}
+      <label>4. Per member, per month (a planning guide only, not a commitment, no money taken)</label>
+      {BANDS.map(b=><label key={b} className="opt"><input type="radio" name="band" required checked={f.band===b} onChange={()=>up('band',b)}/><span>{b}</span></label>)}
       <label>5. Who is your organiser, and how can we reach them?</label><input type="text" maxLength={200} value={f.organiser} onChange={e=>up('organiser',e.target.value)}/>
       <label className="opt"><input type="checkbox" checked={f.consent} onChange={e=>up('consent',e.target.checked)}/><span>I agree that my answers are stored to plan the pilot, under POPIA. I can delete them any time on the Privacy tab.</span></label>
       <div className="row"><button className="p" type="submit">Submit</button></div><p className={m.c} role="status">{m.t}</p></form></div>
@@ -135,19 +144,63 @@ function Ledger({session}){
 }
 
 function Privacy({session}){
-  const [ask,setAsk]=useState(false),[m,setM]=useState({t:'',c:'mut'})
-  const del=async()=>{setAsk(false);const {error}=await supabase.from('lg_waitlist').delete().eq('user_id',session.user.id)
-    setM(error?{t:'Could not delete. Email themineinthemind@gmail.com and we will remove it.',c:'err'}:{t:'Your waitlist answers have been deleted.',c:'ok'})}
-  return <><div className="card"><h2>Privacy and your data</h2>
-    <p>We collect only what the waitlist asks, plus your sign-in email. We use it to plan the MITM-0001 pilot. We do not sell it, share it for marketing, or contact anyone cold about regulated products. This follows POPIA.</p>
-    <p>Responsible person: Lebogang Lesley Kubayi (Digger), themineinthemind@gmail.com or WhatsApp +27 65 608 6652.</p>
-    <h2 style={{marginTop:18}}>Delete my data</h2><p className="mut">Removes your waitlist answers. To also remove your sign-in account, email us.</p>
-    <p className={m.c} role="status">{m.t}</p>
-    {!session?<p className="mut">Sign in on the Waitlist tab to manage your data.</p>:!ask?<div className="row"><button className="d" onClick={()=>setAsk(true)}>Delete my data</button></div>
-      :<div className="row"><span>Delete your answers for good?</span><button className="d" onClick={del}>Yes, delete</button><button className="s" onClick={()=>setAsk(false)}>Cancel</button></div>}</div>
-  <div className="card"><h2>Security, honestly</h2><p className="mut">Sign-in is by Google or email link, and data is protected by row-level security. This 0.01 version does not yet have MFA for admins, out-of-band checks for banking changes, or the hash-chained audit log. Those must be in place before any live money.</p></div></>
+  return <><div className="card"><h2>Privacy policy</h2>
+    <div className="band"><b>Legacy Guard is not insurance and promises no returns. It is currently in testing and no money is taken.</b></div>
+    <p className="mut">Last updated 26 December 2026. Mine in the Mind (Pty) Ltd, Tiyani, Limpopo, South Africa.</p>
+    <h3>What we collect</h3><p>Your sign-in email (and name, if Google provides it). If you join the waitlist: group size, what worries you about a family death, what cover you use today, your contribution band, and your organiser's name and contact. Admins also record a member's name and a ledger code for the pilot group.</p>
+    <h3>Why</h3><p>To plan and test the MITM-0001 pilot, keep a transparent record, and contact you about it. We do not use your data for anything else.</p>
+    <h3>Consent</h3><p>The waitlist only saves your answers after you tick the consent box. You can withdraw consent at any time by deleting your data.</p>
+    <h3>Your rights under POPIA</h3><p>You may ask to see your data, correct it, delete it, object to its use, or complain to the Information Regulator (South Africa) at inforeg.org.za.</p>
+    <h3>Retention</h3><p>Waitlist answers are kept until you delete them. Audit records are kept for 7 years. After you delete your account they are kept in anonymised form, linked only to an anonymous ID, with no personal data.</p>
+    <h3>Who can see your data</h3><p>You can see your own answers. Group admins can see waitlist answers and ledger records as the pilot requires. Guardian Council members see data only as their role requires. We do not sell your data.</p>
+    <h3>Information Officer</h3><p>Name: [to be confirmed]. Registration number: [to be confirmed].</p>
+    <h3>Contact</h3><p>themineinthemind@gmail.com, WhatsApp +27 65 608 6652.</p></div>
+  <div className="card"><h2>Security, honestly</h2><p className="mut">Sign-in is by Google or email link, and data is protected by row-level security. This version does not yet have MFA for admins, out-of-band checks for banking changes, or a hash-chained audit log for all actions. Those must be in place before any live money.</p>
+    {session&&<p className="mut">Manage or delete your data in Settings.</p>}</div></>
 }
 
+function Settings({session,go}){
+  const [email,setEmail]=useState(''),[word,setWord]=useState(''),[busy,setBusy]=useState(false),[m,setM]=useState({t:'',c:'mut'}),[open,setOpen]=useState(false)
+  const ready=email.trim().toLowerCase()===(session.user.email||'').toLowerCase()&&word==='DELETE'&&!busy
+  const del=async()=>{setBusy(true);setM({t:'',c:'mut'})
+    try{const {data,error}=await supabase.functions.invoke('lg-delete-account',{body:{confirm:word,email}})
+      if(error||!data?.ok){const code=data?.error;setM({t:code==='email_mismatch'?'That email does not match your account.':code==='confirm_word'?'Type the word DELETE.':'Nothing was deleted. Please try again, or email themineinthemind@gmail.com.',c:'err'});setBusy(false);return}
+      await supabase.auth.signOut();setM({t:'Your account and personal data have been deleted. No confirmation email was sent (email is not set up yet).',c:'ok'})
+    }catch(e){setM({t:'Network problem. Nothing was deleted. Please try again.',c:'err'});setBusy(false)}}
+  return <><div className="card"><h2>Settings</h2><p>Signed in as <b>{session.user.email}</b></p>
+    <div className="row"><button className="s" onClick={()=>supabase.auth.signOut()}>Sign out</button><button className="s" onClick={()=>go('Privacy')}>Privacy policy</button></div></div>
+  <div className="card"><h2>Delete my account</h2>
+    <p className="mut">This permanently removes your sign-in account and your waitlist answers. It cannot be undone. A record that an account was deleted is kept, with no personal data, in an anonymised audit log.</p>
+    <p className="mut">Ledger codes are kept by group admins and are not linked to your sign-in account. Ask an admin to remove a member record if needed.</p>
+    {!open?<div className="row"><button className="d" onClick={()=>setOpen(true)}>Delete my account</button></div>:<>
+      <label>1. Type your account email to confirm it is you</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder={session.user.email}/>
+      <label>2. Type the word DELETE</label><input type="text" value={word} onChange={e=>setWord(e.target.value)}/>
+      <div className="row"><button className="d" disabled={!ready} onClick={del}>{busy?'Deleting...':'Permanently delete my account'}</button><button className="s" onClick={()=>{setOpen(false);setEmail('');setWord('')}}>Cancel</button></div></>}
+    <p className={m.c} role="status">{m.t}</p>
+    <p className="mut">Password and one-time-code steps do not apply here because this app signs you in by Google or email link.</p></div></>
+}
+
+function csv(name,rows){if(!rows.length)return;const k=Object.keys(rows[0]);const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const t=[k.join(','),...rows.map(r=>k.map(x=>q(r[x])).join(','))].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download=name;a.click()}
+
+function Reports(){
+  const [mem,setMem]=useState([]),[led,setLed]=useState([]),[wl,setWl]=useState([]),[err,setErr]=useState('')
+  useEffect(()=>{Promise.all([supabase.from('lg_members').select('*').order('code'),supabase.from('lg_ledger').select('*').order('month'),supabase.from('lg_waitlist').select('group_size,band,created_at')]).then(([a,b,c])=>{if(a.error||b.error||c.error)setErr('Some data could not be loaded.');setMem(a.data||[]);setLed(b.data||[]);setWl(c.data||[])})},[])
+  const total=led.reduce((x,r)=>x+Number(r.amount),0)
+  const byMember=mem.map(m=>{const e=led.filter(l=>l.member===m.code);return{code:m.code,name:m.full_name,status:m.status,entries:e.length,total:e.reduce((x,r)=>x+Number(r.amount),0)}})
+  const months=[...new Set(led.map(l=>l.month))].sort().map(mo=>{const e=led.filter(l=>l.month===mo);return{month:mo,entries:e.length,total:e.reduce((x,r)=>x+Number(r.amount),0)}})
+  const bands=BANDS.map(b=>({band:b,count:wl.filter(w=>w.band===b).length}));const maxB=Math.max(1,...bands.map(b=>b.count)),maxM=Math.max(1,...months.map(x=>x.total))
+  const s=SPLITS.b;const env=['Funeral','Bitcoin DCA','Gold DCA','Operating'].map((n,i)=>({n,v:total*s[i]/750}))
+  return <><div className="card"><h2>Reports (admin only)</h2><div className="band">Simulation records only. Totals are what was noted in the ledger, not a bank balance. Envelope figures are at cost on the R350/125/125/150 split, an illustration, not returns.</div><p className="err">{err}</p>
+    <div className="kpi"><div>Active members<b>{mem.filter(m=>m.status==='active').length}</b></div><div>Ledger entries<b>{led.length}</b></div><div>Total noted<b>{R(total)}</b></div><div>Waitlist answers<b>{wl.length}</b></div></div></div>
+  <div className="card"><h2>Per member</h2><div className="sc"><table><thead><tr><th>Code</th><th>Name</th><th>Status</th><th className="n">Entries</th><th className="n">Total</th></tr></thead><tbody>{byMember.map(r=><tr key={r.code}><td>{r.code}</td><td>{r.name}</td><td>{r.status}</td><td className="n">{r.entries}</td><td className="n">{R(r.total)}</td></tr>)}</tbody></table></div>
+    <div className="row"><button className="s" onClick={()=>csv('members-report.csv',byMember)}>Export CSV</button></div></div>
+  <div className="card"><h2>Per month</h2><div className="sc"><table><thead><tr><th>Month</th><th className="n">Entries</th><th className="n">Total</th><th style={{width:'35%'}}></th></tr></thead><tbody>{months.map(r=><tr key={r.month}><td>{r.month}</td><td className="n">{r.entries}</td><td className="n">{R(r.total)}</td><td><div className="bar" style={{width:(r.total/maxM*100)+'%'}}/></td></tr>)}</tbody></table></div>
+    <div className="row"><button className="s" onClick={()=>csv('monthly-report.csv',months)}>Export CSV</button></div></div>
+  <div className="card"><h2>Envelopes (illustration)</h2><div className="sc"><table><tbody>{env.map(e=><tr key={e.n}><td>{e.n}</td><td className="n">{R(e.v)}</td></tr>)}</tbody></table></div></div>
+  <div className="card"><h2>Waitlist: contribution bands</h2><div className="sc"><table><tbody>{bands.map(b=><tr key={b.band}><td>{b.band}</td><td className="n">{b.count}</td><td style={{width:'40%'}}><div className="bar" style={{width:(b.count/maxB*100)+'%'}}/></td></tr>)}</tbody></table></div>
+    <div className="row"><button className="s" onClick={()=>csv('waitlist-bands.csv',bands)}>Export CSV</button></div></div></>
+}
 function Members(){
   const [rows,setRows]=useState([]),[name,setName]=useState(''),[note,setNote]=useState(''),[m,setM]=useState('')
   const load=()=>supabase.from('lg_members').select('*').order('code').then(({data})=>setRows(data||[]))
@@ -165,3 +218,4 @@ function Members(){
       {rows.map(r=><tr key={r.code}><td><b>{r.code}</b></td><td>{r.full_name}</td><td><select value={r.status} onChange={e=>setStatus(r.code,e.target.value)}><option>active</option><option>paused</option><option>left</option></select></td></tr>)}</tbody></table></div>
     <p className="mut">{rows.length} of 10 seats used.</p></div>
 }
+

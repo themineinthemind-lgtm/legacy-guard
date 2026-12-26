@@ -1,5 +1,6 @@
-:root{--bg:#F5F0E8;--card:#fff;--fg:#1B1B2F;--mut:#5b5b70;--line:#e0d8c8;--gold:#9A7418;--goldbg:#D4A843;--teal:#0A5F5F;--navy:#1B1B2F;--onnavy:#F5F0E8;--warn:#fff4d6;--err:#a12a2a;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#0D0D1A;--card:#1B1B2F;--fg:#F5F0E8;--mut:#a9a9bd;--line:#33334d;--gold:#D4A843;--teal:#3fb3b3;--navy:#0A0A14;--warn:#2b2614;--err:#ff8a8a;color-scheme:dark}}
+:root{--bg:#F6F0E4;--card:#FFFDF8;--fg:#2A1B12;--mut:#6b5a4c;--line:#e4d8c4;--gold:#8a6410;--goldbg:#D4A843;--teal:#0A5F5F;--navy:#2A1B12;--onnavy:#F6F0E4;--warn:#fbf0cf;--err:#a12a2a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1C120C;--card:#2A1B12;--fg:#F6EFE2;--mut:#bcab98;--line:#4a3526;--gold:#D4A843;--teal:#4fc0b4;--navy:#D4A843;--onnavy:#1C120C;--warn:#3a2d14;--err:#ff8f8f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1C120C;--card:#2A1B12;--fg:#F6EFE2;--mut:#bcab98;--line:#4a3526;--gold:#D4A843;--teal:#4fc0b4;--navy:#D4A843;--onnavy:#1C120C;--warn:#3a2d14;--err:#ff8f8f;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 Inter,system-ui,sans-serif;padding:0 max(16px,env(safe-area-inset-left)) 40px}
 .w{max-width:640px;margin:0 auto}
@@ -32,3 +33,12 @@ th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}th{col
 .or{text-align:center;color:var(--mut);margin:12px 0;font-size:13px}
 
 .hd{display:flex;align-items:center;gap:14px}.hd img{width:96px;height:auto;flex:none}.hd h1{margin:2px 0}@media(max-width:420px){.hd img{width:72px}}
+
+.hd{position:relative}
+.tg{position:absolute;right:0;top:20px;padding:8px 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 13px Inter;cursor:pointer}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:10px 0}
+.kpi div{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)}
+.kpi b{display:block;font:700 22px "Playfair Display",Georgia,serif;color:var(--teal)}
+.bar{height:10px;border-radius:5px;background:var(--goldbg);min-width:2px}
+footer a,.lnk{color:var(--gold);text-decoration:underline;cursor:pointer;background:none;border:0;font:inherit;padding:0}
+h3{font:700 17px "Playfair Display",Georgia,serif;margin:16px 0 4px}
